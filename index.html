@@ -281,6 +281,18 @@ body.details-open{overflow:hidden}
 .catalogue-card-actions .btn{flex:1;padding-inline:9px;white-space:nowrap;font:var(--type-cta-small)}
 .catalogue-card-actions .btn:first-child:not(.outline){background:var(--brand)}
 .catalogue-card-actions .btn[aria-disabled="true"]{color:var(--muted);border-color:var(--line);cursor:default}
+.publication-user-rating{min-width:0;margin-top:4px;border-top:1px solid var(--line)}
+.publication-user-rating summary{
+  display:list-item;width:fit-content;min-height:44px;padding:12px 0;
+  color:var(--brand);font:var(--type-cta-small);cursor:pointer
+}
+.publication-user-rating summary:hover{text-decoration:underline}
+.publication-rating-stars{display:flex;flex-wrap:wrap;gap:4px;padding:0 0 6px}
+.publication-rating-stars .btn{
+  min-width:44px;min-height:44px;padding:2px 6px;color:var(--muted);font-size:1.25rem;line-height:1
+}
+.publication-rating-stars .btn[data-filled]{color:var(--brand-cyan-ink);background:var(--brand-cyan-soft)}
+.publication-rating-stars .btn[aria-pressed="true"]{border-color:var(--brand-cyan-ink)}
 .header-cart{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--brand);font:var(--type-cta-small);white-space:nowrap}
 .header-cart svg{width:20px;height:20px;flex:none}
 .header-cart-count{display:grid;place-items:center;min-width:21px;height:21px;padding-inline:4px;background:var(--brand-soft);border-radius:12px}
@@ -326,7 +338,7 @@ body.details-open{overflow:hidden}
 .catalogue-grid[data-view="list"]{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:24px}
 .catalogue-grid[data-view="list"] .catalogue-partner{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,19%) minmax(120px,17%);
-  grid-template-areas:"head price actions" "description price actions" "references price actions";
+  grid-template-areas:"head price actions" "description price actions" "references price actions" "rating rating rating";
   align-items:center;gap:4px 20px;padding:14px 18px
 }
 .catalogue-grid[data-view="list"] .catalogue-partner[hidden]{display:none}
@@ -335,6 +347,7 @@ body.details-open{overflow:hidden}
 .catalogue-grid[data-view="list"] .catalogue-card-references{grid-area:references;display:block}
 .catalogue-grid[data-view="list"] .catalogue-card-price{grid-area:price}
 .catalogue-grid[data-view="list"] .catalogue-card-actions{grid-area:actions;margin:0;padding:0}
+.catalogue-grid[data-view="list"] .publication-user-rating{grid-area:rating}
 .catalogue-partner .catalogue-price{font-size:1.4rem}
 .catalogue-partner .catalogue-price-on-request{font:var(--type-cta-small)}
 .catalogue-partner-logo{position:relative;display:grid;place-items:center;flex:none;width:58px;height:46px;border-radius:8px;background:var(--brand-soft);color:var(--brand);font:var(--type-cta-small)}
@@ -705,7 +718,7 @@ body:has(#order-success-dialog[open],#sample-order-dialog[open]){overflow:hidden
   .catalogue-grid:not([data-view="list"]){row-gap:10px}
   .catalogue-details summary{min-height:44px}
   .catalogue-grid[data-view="list"] .catalogue-partner{
-    grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "description" "references" "price" "actions";
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "description" "references" "price" "actions" "rating";
     gap:8px;padding:12px
   }
   .catalogue-filters .chip,.workspace-filter-chips .chip,.checkout-recommendations .btn{min-height:44px}
@@ -1116,6 +1129,72 @@ const catalogueMoney = new Intl.NumberFormat('en-IN',{style:'currency',currency:
 let catalogueFilter = 'All';
 let catalogueQuery = '';
 
+const publicationRatingPrefix = 'ht-publish-rating:';
+const publicationRatings = new Map();
+
+function isPublicationRating(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+function readPublicationRating(key) {
+  if (publicationRatings.has(key)) return publicationRatings.get(key);
+  try {
+    const rating = Number(localStorage.getItem(publicationRatingPrefix + key));
+    return isPublicationRating(rating) ? rating : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function publicationRatingLabel(rating, isPlan=false) {
+  if (rating) return `Your rating ${rating}/5`;
+  return isPlan ? 'Rate this plan' : 'Rate this publication';
+}
+
+function publicationRatingControls(item) {
+  const key = item.code ? 'code:' + item.code : 'name:' + item.name;
+  const rating = readPublicationRating(key);
+  const label = publicationRatingLabel(rating,Boolean(item.bundle));
+  return `<details class="publication-user-rating" data-publication-rating="${safeText(key)}">
+    <summary aria-label="${safeText(item.name)}: ${label}">${label}</summary>
+    <div class="publication-rating-stars" role="group" aria-label="Rate ${safeText(item.name)}">
+      ${[1,2,3,4,5].map(value=>`<button class="btn outline" type="button" data-action="catalogue-rate" data-id="${value}"
+        aria-label="${value} ${value===1?'star':'stars'}" aria-pressed="${value===rating}" ${value<=rating?'data-filled':''}>${value<=rating?'★':'☆'}</button>`).join('')}
+    </div>
+  </details>`;
+}
+
+function savePublicationRating(value, button) {
+  const rating = Number(value);
+  if (!isPublicationRating(rating)) return;
+  const control = button.closest('[data-publication-rating]');
+  if (!control) return;
+  const key = control.dataset.publicationRating;
+  publicationRatings.set(key,rating);
+
+  let message = `Your ${rating}-star rating was saved on this device.`;
+  try {
+    localStorage.setItem(publicationRatingPrefix + key,String(rating));
+  } catch {
+    message = `Your rating is ${rating}/5 for this visit.`;
+  }
+
+  document.querySelectorAll('[data-publication-rating]').forEach(card=>{
+    if (card.dataset.publicationRating!==key) return;
+    const summary = card.querySelector('summary');
+    const name = card.closest('.catalogue-card').querySelector('h3').textContent;
+    summary.textContent = publicationRatingLabel(rating);
+    summary.setAttribute('aria-label',`${name}: ${publicationRatingLabel(rating)}`);
+    card.querySelectorAll('[data-action="catalogue-rate"]').forEach(star=>{
+      const stars = Number(star.dataset.id);
+      star.setAttribute('aria-pressed',String(stars===rating));
+      star.toggleAttribute('data-filled',stars<=rating);
+      star.textContent = stars<=rating ? '★' : '☆';
+    });
+  });
+  node('cart-announcement').textContent=message;
+}
+
 function catalogueCard(item, {partner=false,list=false,hidden=false}={}) {
   const name = safeText(item.name);
   const inCart = cartCodes.includes(item.code);
@@ -1145,6 +1224,7 @@ function catalogueCard(item, {partner=false,list=false,hidden=false}={}) {
     </div>
     ${partner?'':`<div class="catalogue-rating"><span class="catalogue-stars" aria-hidden="true" style="--star-fill:${item.rating*20}%">★★★★★</span>${item.rating}/5 rating</div>`}
     <div class="catalogue-card-actions">${actions}</div>
+    ${publicationRatingControls(item)}
   </article>`;
 }
 function initHomePublications() {
@@ -2763,6 +2843,7 @@ const actions = {
     node('catalogue-search').focus();
   },
   'catalogue-copy': copyCatalogueCode,
+  'catalogue-rate': savePublicationRating,
   'workspace-filter': updateWorkspaceFilter,
   'workspace-view-sample': showSampleOrder,
   'cart-add': addToCart,
@@ -2792,7 +2873,7 @@ document.addEventListener('click',event=>{
     return;
   }
   const control=event.target.closest('[data-action]');
-  if(control && Object.hasOwn(actions,control.dataset.action)) actions[control.dataset.action](control.dataset.id);
+  if(control && Object.hasOwn(actions,control.dataset.action)) actions[control.dataset.action](control.dataset.id,control);
 });
 document.addEventListener('submit',event=>{
   const formId = event.target.id;

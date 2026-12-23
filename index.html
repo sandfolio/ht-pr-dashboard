@@ -204,12 +204,7 @@ small, .subtle { font: var(--type-label-metadata); }
 .contact-layout{max-width:760px;margin-inline:auto}
 .enquiry-panel.page-card{width:100%;border:0;border-radius:var(--card-radius);padding:clamp(18px,3.2vw,38px)}
 .enquiry-panel h1{color:var(--brand);font:700 clamp(1.375rem,2.5vw,1.875rem)/1.16 var(--font-family-ui);letter-spacing:-.025em}
-.enquiry-panel .formgrid{gap:12px}
-.enquiry-panel .field{min-width:0;min-height:48px;border-color:var(--brand-border);border-radius:8px;background:var(--brand-soft);color:var(--ink)}
-.enquiry-panel .field::placeholder{color:var(--muted);opacity:1}
-.enquiry-panel .field:invalid:not(:focus):not(:placeholder-shown){border-color:#A6BCC7}
-.enquiry-panel textarea.field{min-height:120px}
-.enquiry-panel .answer-label{font:var(--type-label-large);color:var(--ink)}
+.enquiry-contact-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .enquiry-submit{min-height:51px;min-width:138px;justify-content:space-between;padding:5px 6px 5px 21px;background:var(--brand);color:#fff;font:var(--type-cta-medium)}
 .enquiry-submit-icon{display:grid;place-items:center;width:37px;height:37px;border-radius:50%;background:var(--brand-on-dark);color:var(--brand);font-size:1.4rem}
 .enquiry-panel .enquiry-help{margin-top:10px;font:var(--type-body-xs);color:var(--muted)}
@@ -691,7 +686,7 @@ body:has(#order-success-dialog[open]){overflow:hidden}
   .review-details,.featured-contact a,.flow-form label,.flow-panel h2,.published-link-row strong{overflow-wrap:anywhere}
   .flow-form :is(input:not([type="radio"]),textarea,select),
   .workspace-filters input,.workspace-title-input,.catalogue-search input,.quick-enquiry .field,
-  .enquiry-panel .field,.review-coupon input{font-size:1rem}
+  .review-coupon input{font-size:1rem}
   .details-dialog{max-height:calc(100dvh - 24px)}
   .details-dialog-head h2{min-width:0;overflow-wrap:anywhere}
   .details-close{flex:none;min-width:44px;min-height:44px}
@@ -1420,25 +1415,24 @@ function enquiryForm(formId) {
   return `
       <div class="enquiry-panel page-card">
         <h1 id="contact-heading" tabindex="-1">Contact us</h1>
-        <form id="${formId}" aria-describedby="${formId}-enquiry-help">
-          <div class="formgrid">
-            <input class="field" name="name" aria-label="Name" placeholder="Name" autocomplete="name" required maxlength="100">
-            <input class="field" name="email" type="email" aria-label="Email" placeholder="Email" autocomplete="email" required maxlength="150">
-            <input class="field" name="phone" type="tel" aria-label="Phone Number" placeholder="Phone Number" autocomplete="tel" required maxlength="24">
-            <input class="field" name="company" aria-label="Company" placeholder="Company" autocomplete="organization" required maxlength="150">
-            <select class="field wide" name="region" aria-label="Select Region" required>
-              <option value="" selected disabled>Select Region</option>
+        <form id="${formId}" class="flow-form" aria-describedby="${formId}-enquiry-help">
+          <label><span>Name <small class="field-tag">Required</small></span><input name="name" autocomplete="name" required maxlength="100"></label>
+          <div class="enquiry-contact-row">
+            <label><span>Email <small class="field-tag">Required</small></span><input name="email" type="email" autocomplete="email" required maxlength="150"></label>
+            <label><span>Phone number <small class="field-tag">Required</small></span><input name="phone" type="tel" autocomplete="tel" required maxlength="24"></label>
+          </div>
+          <label><span>Region <small class="field-tag">Required</small></span>
+            <select name="region" required>
+              <option value="" selected disabled>Select region</option>
               <option>North &amp; East</option>
               <option>West</option>
               <option>South</option>
             </select>
-            <textarea class="field wide" name="note" aria-label="Write Message" placeholder="Write Message" rows="4" required maxlength="2000"></textarea>
-            <label class="wide answer-label" for="${formId}-enquiry-answer">What is 9 + 2?</label>
-            <input class="field wide" id="${formId}-enquiry-answer" name="answer" inputmode="numeric" placeholder="Enter answer" required maxlength="2">
-            <div class="wide">
-              <button class="btn enquiry-submit" type="submit">Submit <span class="enquiry-submit-icon" aria-hidden="true">→</span></button>
-              <p class="enquiry-help" id="${formId}-enquiry-help">Submit to download your enquiry so you can email it to Sales.</p>
-            </div>
+          </label>
+          <label><span>Message <small class="field-tag">Required</small></span><textarea name="note" rows="5" required maxlength="2000"></textarea></label>
+          <div>
+            <button class="btn enquiry-submit" type="submit">Submit <span class="enquiry-submit-icon" aria-hidden="true">→</span></button>
+            <p class="enquiry-help" id="${formId}-enquiry-help">Submit to download your enquiry so you can email it to Sales.</p>
           </div>
         </form>
         <p id="${formId}-form-status" role="status"></p>
@@ -3050,7 +3044,7 @@ document.addEventListener('submit',event=>{
   const isQuickEnquiry = formId==='featured-sales-form';
   const isFullEnquiry = formId==='sales-form';
   if(!isQuickEnquiry && !isFullEnquiry) return;
-  const requiredText = isQuickEnquiry?['name','phone']:['name','email','phone','company','region','note','answer'];
+  const requiredText = isQuickEnquiry?['name','phone']:['name','email','phone','region','note'];
   event.preventDefault();
   const fields=new FormData(event.target);
   const missing=requiredText.find(name=>!fields.get(name).trim());
@@ -3064,14 +3058,10 @@ document.addEventListener('submit',event=>{
     reportFieldError(event.target.elements.phone,'Enter a valid phone number, including the country code if needed.');
     return;
   }
-  if(isFullEnquiry && fields.get('answer').trim()!=='11') {
-    reportFieldError(event.target.elements.answer,'Check your answer and try again.');
-    return;
-  }
   const lines=['HT Digital sales enquiry','','Name: '+fields.get('name').trim(),'Phone: '+phone];
   const email=fields.get('email').trim();
   if(email) lines.push('Email: '+email);
-  if(isFullEnquiry) lines.push('Company: '+fields.get('company').trim(),'Region: '+fields.get('region'),'',fields.get('note').trim());
+  if(isFullEnquiry) lines.push('Region: '+fields.get('region'),'',fields.get('note').trim());
   download('HT-Digital-sales-enquiry.txt',lines.join('\n'));
   node(formId+'-form-status').textContent='Enquiry downloaded. Email the file to sales-publications@htdigital.com to send it to Sales.';
 });
